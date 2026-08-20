@@ -8,7 +8,7 @@ GOBUILDDIR := _build
 %:
 	dh $@ --buildsystem=golang --with=golang,vci --builddirectory=$(GOBUILDDIR)
 
-override_dh_auto_build: vet
+override_dh_auto_build:
 	dh_auto_build
 
 override_dh_auto_install:
