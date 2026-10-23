@@ -29,10 +29,11 @@ import (
 )
 
 const (
-	provisiond_config_file = "/etc/vyatta/provisiond.conf"
-	componentDir           = "/lib/vci/components"
-	yangDir                = "/usr/share/configd/yang"
+	componentDir = "/lib/vci/components"
+	yangDir      = "/usr/share/configd/yang"
 )
+
+const provisiond_config_file = "/etc/vyatta/provisiond.conf"
 
 var (
 	wlog *log.Logger
@@ -51,15 +52,25 @@ func init() {
 type Config struct {
 	state *State
 	data  atomic.Value
+	file  string // where the last set configuration is saved
 }
 
 type Settings struct{}
 
 func NewConfig(state *State) *Config {
+	return newConfigAt(state, provisiond_config_file)
+}
+
+func newConfigAt(state *State, file string) *Config {
 	config := &Config{
 		state: state,
+		file:  file,
 	}
 	config.data.Store("")
+	// A restarted provisiond must report the configuration it last applied;
+	// configd's reconcile read-back compares it with what it sent. A missing
+	// or unreadable file leaves the empty configuration.
+	config.loadFromFile()
 	return config
 }
 
@@ -74,13 +85,13 @@ func (c *Config) Check(cfg string) error {
 }
 
 func (c *Config) saveToFile(cfg string) error {
-	if err := ioutil.WriteFile(provisiond_config_file, []byte(cfg) /* b */, 0600); err != nil {
+	if err := ioutil.WriteFile(c.file, []byte(cfg) /* b */, 0600); err != nil {
 		return err
 	}
 
 	// If the config file already exists, the call to ioutil.WriteFile won't
 	// change the mode, so we force it here.
-	if err := os.Chmod(provisiond_config_file, 0600); err != nil {
+	if err := os.Chmod(c.file, 0600); err != nil {
 		return err
 	}
 
@@ -88,7 +99,7 @@ func (c *Config) saveToFile(cfg string) error {
 }
 
 func (c *Config) loadFromFile() error {
-	b, err := ioutil.ReadFile(provisiond_config_file)
+	b, err := ioutil.ReadFile(c.file)
 	if err != nil {
 		return err
 	}
